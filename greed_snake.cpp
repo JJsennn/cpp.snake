@@ -27,8 +27,7 @@ const pair<int, int> movemod[4] = {
     {-1, 0},
     {0, -1}
 };
-int direction = 0;
-int score = 0;
+int direction = 0;int score = 0;
 void initializeBoard() {
     for (int i = 0; i < WIDTH + 2; ++i) {
         board[0][i] = '#';
@@ -46,18 +45,10 @@ void readKey(const deque<point>& s) {
     char choose = static_cast<char>(_getch());
     int newDirection = direction;
     switch (choose) {
-        case 'd':
-            newDirection = 0;
-            break;
-        case 's':
-            newDirection = 1;
-            break;
-        case 'a':
-            newDirection = 2;
-            break;
-        case 'w':
-            newDirection = 3;
-            break;
+        case 'd':newDirection = 0;break;
+        case 's':newDirection = 1;break;
+        case 'a':newDirection = 2;break;
+        case 'w':newDirection = 3;break;
         default:
             return;
     }
@@ -172,7 +163,8 @@ int main() {
             break;
         }
         render(snake);
-        Sleep(120);
+        if((int)snake.size()<30)Sleep(160-(int)snake.size()*2);
+        else Sleep(100);
     }
     cout<<"Press Space to exit";
     while(true){
