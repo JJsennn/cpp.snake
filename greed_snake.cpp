@@ -28,8 +28,7 @@ struct Snake {
     int score = 0;
 };
 Snake player;
-
-
+Snake ai;
 point food(15, 10);
 //方向控制
 const pair<int, int> movemod[4] = {
@@ -70,8 +69,8 @@ void readKey(Snake &s) {
     s.direction = newDirection;
 }
 //食物被吃后重新生成
-bool createFood(const deque<point>& s) {
-    if (s.size() >= WIDTH * HEIGHT) {
+bool createFood(const deque<point>& body1,const deque<point>& body2) {
+    if (body1.size() + body2.size() >= WIDTH * HEIGHT) {
         return false;
     }
     while (true) {
@@ -80,10 +79,18 @@ bool createFood(const deque<point>& s) {
             rand() % HEIGHT + 1
         );
         bool onSnake = false;
-        for (const auto& body : s) {
+        for (const auto& body : body1) {
             if (body == candidate) {
                 onSnake = true;
                 break;
+            }
+        }
+        if (!onSnake) {
+            for (const auto& body : body2) {
+                if (body == candidate) {
+                    onSnake = true;
+                    break;
+                }
             }
         }
         if (!onSnake) {
@@ -99,10 +106,46 @@ bool moveSnake(Snake& s) {
     s.body.push_front(next);
     if (s.body.front() == food) {
         s.score += 10;
-        return createFood(s.body);
+        return true;
     }
     s.body.pop_back();
-    return true;
+    return false;
+}
+bool isOnSnake(point p, const deque<point>& body) {
+    for (const auto& part : body) {
+        if (part == p) {
+            return true;
+        }
+    }
+    return false;
+}
+//ai行动算法
+int chooseAIDirection(const Snake& ai, const Snake& player) {
+    int bestDirection = ai.direction;
+    int bestDistance = 1000000;
+    for (int newDirection = 0;newDirection < 4;++newDirection) {
+        if (ai.body.size() >= 2 &&
+            newDirection == (ai.direction + 2) % 4) {
+            continue;
+        }
+        point next = ai.body.front();
+        next.curx += movemod[newDirection].first;
+        next.cury += movemod[newDirection].second;
+        if (next.curx < 0 || next.curx >= WIDTH + 2 ||
+            next.cury < 0 || next.cury >= HEIGHT + 2) {
+            continue;
+        }
+        if (board[next.cury][next.curx] == '#') {
+            continue;
+        }
+        if (isOnSnake(next, ai.body) ||
+            isOnSnake(next, player.body)) {
+            continue;
+        }
+        int distance =abs(next.curx - food.curx) +abs(next.cury - food.cury);
+        if (distance < bestDistance) {bestDistance = distance;bestDirection = newDirection;}
+    }
+    return bestDirection;
 }
 //判断是否存活
 bool isAlive(Snake &s) {
@@ -129,65 +172,102 @@ void restoreset(){
     SetConsoleCursorPosition(hconsole,position);
 }
 //游戏渲染
-void render(Snake s) {
+void render(const Snake& player, const Snake& ai) {
     restoreset();
     vector<string> tmp = board;
     tmp[food.cury][food.curx] = '*';
-    int headX = s.body.front().curx;
-    int headY = s.body.front().cury;
-    if (headX >= 0 && headX < WIDTH + 2 &&
-        headY >= 0 && headY < HEIGHT + 2) {
-        tmp[headY][headX] = '@';
+    //玩家
+    int playerHeadX = player.body.front().curx;
+    int playerHeadY = player.body.front().cury;
+    if (playerHeadX >= 0 && playerHeadX < WIDTH + 2 &&
+        playerHeadY >= 0 && playerHeadY < HEIGHT + 2) {
+        tmp[playerHeadY][playerHeadX] = '@';
     }
-    for (size_t i = 1; i < s.body.size(); ++i) {
-        int x = s.body[i].curx;
-        int y = s.body[i].cury;
+    for (size_t i = 1; i < player.body.size(); ++i) {
+        int x = player.body[i].curx;
+        int y = player.body[i].cury;
         tmp[y][x] = 'O';
+    }
+    //ai
+    int aiHeadX = ai.body.front().curx;
+    int aiHeadY = ai.body.front().cury;
+    if (aiHeadX >= 0 && aiHeadX < WIDTH + 2 &&
+        aiHeadY >= 0 && aiHeadY < HEIGHT + 2) {
+        tmp[aiHeadY][aiHeadX] = 'A';
+    }
+    for (size_t i = 1; i < ai.body.size(); ++i) {
+        int x = ai.body[i].curx;
+        int y = ai.body[i].cury;
+        tmp[y][x] = 'X';
     }
     for (const auto& row : tmp) {
         cout << row << '\n';
     }
     cout << '\n';
-    cout << "Score: " << s.score << '\n';
+    cout << "Player Score: " << player.score << '\n';
+    cout << "AI Score: " << ai.score << '\n';
     cout << "Control: W/A/S/D\n";
 }
 int main() {
     srand(static_cast<unsigned int>(time(nullptr)));
     initializeBoard();
-    player.body.push_back({10, 10}); 
+    player.body.push_back({10, 10});
     player.body.push_back({9, 10});
-    player.body.push_back({8, 10}); 
-    cout<<"=======start=======\n";
-    cout<<"Press any key to start!!!"<<'\n';
+    player.body.push_back({8, 10});
+    player.direction = 0;
+    ai.body.push_back({10, 15});
+    ai.body.push_back({11, 15});
+    ai.body.push_back({12, 15});
+    ai.direction = 2;
+    cout << "=======start=======\n";
+    cout << "Press any key to start!!!\n";
     _getch();
     system("cls");
-    render(player);
+    render(player, ai);
     while (true) {
         readKey(player);
-        bool hasEmptyCell = moveSnake(player);
-        if (!isAlive(player)) {
-            render(player);
-            cout << "Game Over!\n";
-            cout << "Final Score: " << player.score << '\n';
-            break;
-        }
-        if (!hasEmptyCell) {
-            render(player);
-            cout << "You Win!\n";
-            cout << "Final Score: " << player.score << '\n';
-            break;
-        }
-        render(player);
-        if((int)player.body.size()<30)Sleep(160-(int)player.body.size()*2);
-        else Sleep(100);
+        bool playerAte = moveSnake(player);
+        bool aiAte = false;
+    if (isAlive(ai)) {
+    ai.direction = chooseAIDirection(ai, player);
+    aiAte = moveSnake(ai);
     }
-    cout<<"Press Space to exit";
-    while(true){
-        if(_kbhit()){
-            char ch=static_cast<char>(_getch());
-            if(ch==' ')
+bool playerAlive =isAlive(player) &&!isOnSnake(player.body.front(), ai.body);
+        if (!playerAlive) {
+            render(player, ai);
+            cout << "Player Final Score: "
+                 << player.score << '\n';
+            cout << "AI Final Score: "
+                 << ai.score << '\n';
+
             break;
         }
+        if (playerAte || aiAte) {
+            bool hasEmptyCell =
+                createFood(player.body, ai.body);
+            if (!hasEmptyCell) {
+                render(player, ai);
+                cout << "No empty cell!\n";
+                break;
+            }
+        }
+        render(player, ai);
+        if ((int)player.body.size() < 20) {
+            Sleep(160 - (int)player.body.size()*2);
+        } else {
+            Sleep(110);
+        }
     }
+    cout << "Press Space to exit";
+    while (true) {
+        if (_kbhit()) {
+            char ch = static_cast<char>(_getch());
+            if (ch == ' ') {
+                break;
+            }
+        }
+        Sleep(10);
+    }
+
     return 0;
 }
